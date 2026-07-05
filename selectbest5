@@ -1,0 +1,68 @@
+import os
+import cv2
+import shutil
+
+IMAGE_DIR = "predictimages"
+SELECTED_DIR = "selected_images"
+NUM_SELECT = 5
+
+os.makedirs(SELECTED_DIR, exist_ok=True)
+
+def score_image(image_path):
+    img = cv2.imread(image_path)
+    if img is None:
+        return -1
+
+    h, w = img.shape[:2]
+
+    # 画像の明るさ
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    brightness = gray.mean()
+
+    # ブレの少なさ
+    sharpness = cv2.Laplacian(gray, cv2.CV_64F).var()
+
+    # 中央付近がはっきりしているか
+    cx1, cx2 = int(w * 0.25), int(w * 0.75)
+    cy1, cy2 = int(h * 0.25), int(h * 0.75)
+    center = gray[cy1:cy2, cx1:cx2]
+    center_sharpness = cv2.Laplacian(center, cv2.CV_64F).var()
+
+    # 明るすぎ・暗すぎを避ける
+    brightness_score = 100 - abs(brightness - 130)
+
+    score = sharpness * 0.4 + center_sharpness * 0.5 + brightness_score * 2
+    return score
+
+for class_name in os.listdir(IMAGE_DIR):
+    class_dir = os.path.join(IMAGE_DIR, class_name)
+
+    if not os.path.isdir(class_dir):
+        continue
+
+    images = [
+        os.path.join(class_dir, f)
+        for f in os.listdir(class_dir)
+        if f.lower().endswith((".jpg", ".jpeg", ".png"))
+    ]
+
+    scored = []
+    for img_path in images:
+        s = score_image(img_path)
+        scored.append((s, img_path))
+
+    scored.sort(reverse=True, key=lambda x: x[0])
+
+    selected = scored[:NUM_SELECT]
+
+    save_class_dir = os.path.join(SELECTED_DIR, class_name)
+    os.makedirs(save_class_dir, exist_ok=True)
+
+    print(f"{class_name}: {len(selected)}枚選択")
+
+    for score, img_path in selected:
+        filename = os.path.basename(img_path)
+        save_path = os.path.join(save_class_dir, filename)
+        shutil.copy2(img_path, save_path)
+
+print("完了")
